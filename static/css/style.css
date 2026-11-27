@@ -60,6 +60,10 @@ code {
 
 .authors .break { flex-basis: 100%; height: 0; }
 
+.authors a { color: var(--accent); text-decoration: none; }
+
+.authors a:hover { text-decoration: underline; }
+
 .affiliations { margin-top: 8px; color: var(--muted); }
 
 .note { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
