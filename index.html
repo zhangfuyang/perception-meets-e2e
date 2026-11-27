@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perception Modules Meet End-to-End Driving</title>
+  <meta name="description" content="Perception modules as training-time teachers that compress visual backbone tokens into compact, driving-focused representations, improving end-to-end driving models without requiring perception at inference.">
+  <meta property="og:title" content="Perception Modules Meet End-to-End Driving">
+  <meta property="og:description" content="Perception modules as training-time teachers for end-to-end driving, with no perception at inference.">
+  <meta property="og:image" content="static/images/overview.png">
+  <link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+
+<header class="hero">
+  <h1>Perception Modules Meet End-to-End Driving</h1>
+  <p class="authors">
+    <span>Fuyang Zhang<sup>1*</sup></span>
+    <span>Artur Parkhimchyk<sup>1*</sup></span>
+    <span>Mehdi Esmaeilzadeh<sup>1*</sup></span>
+    <span class="break"></span>
+    <span>Eddie Sheung<sup>1</sup></span>
+    <span>Zhengqing Wang<sup>1</sup></span>
+    <span>Yasutaka Furukawa<sup>1,2</sup></span>
+  </p>
+  <p class="affiliations">
+    <span><sup>1</sup>Simon Fraser University</span>
+    <span><sup>2</sup>Wayve</span>
+  </p>
+  <p class="note"><sup>*</sup>Equal contribution</p>
+  <nav class="links">
+    <a class="button" href="https://arxiv.org/abs/XXXX.XXXXX">Paper (arXiv)</a>
+    <span class="button disabled" aria-disabled="true" title="Code will be released soon">Code (coming soon)</span>
+    <a class="button" href="#video">Video</a>
+    <a class="button" href="#bibtex">BibTeX</a>
+  </nav>
+</header>
+
+<main>
+
+<section id="video">
+  <video controls playsinline preload="metadata" poster="static/images/poster.jpg">
+    <source src="static/videos/perception_modules_video.mp4" type="video/mp4">
+    Your browser does not support HTML5 video. <a href="static/videos/perception_modules_video.mp4">Download the video</a>.
+  </video>
+</section>
+
+<section id="abstract">
+  <h2>Abstract</h2>
+  <p>
+    This paper presents a method that bridges modular and end-to-end autonomous driving by using perception modules
+    as training-time teachers to compress visual backbone tokens into compact, driving-focused representations,
+    improving end-to-end driving models without requiring perception at inference.
+    Concretely, we introduce two techniques: 1) <em>semantic-segmentation guidance</em>, which uses a gated
+    autoencoder to remove driving-irrelevant background components from image patch tokens; and
+    2) <em>object-detection guidance</em>, which pulls together scene-level register tokens across driving scenes
+    that share similar driving conditions in terms of detected objects and planned trajectories.
+    Our methodology is agnostic to the driving model backbone, and we apply our techniques to six end-to-end
+    driving models across ViT and ResNet-34 architectures.
+    Extensive experiments on the NAVSIM benchmarks show that our method consistently improves all six models
+    (+1.4 EPDMS on DrivoR and +1.0 on DiffusionDrive), while keeping inference overhead minimal.
+  </p>
+</section>
+
+<section id="method">
+  <h2>Overview</h2>
+  <figure class="wide">
+    <img src="static/images/overview.png" alt="Method overview: a gated autoencoder inside the image encoder, trained with semantic-segmentation guidance on patch tokens and object-detection guidance on register tokens.">
+    <figcaption>
+      <b>Top (inference path, shown on a ViT encoder):</b> a gated autoencoder inserted into the image encoder
+      compresses each patch token in place by subtracting latent channels closed by the gate, before the policy
+      head reads the output tokens.
+      <b>(a) Semantic-segmentation guidance (patch tokens):</b> offline segmentation separates driving-relevant
+      classes from background to close background channels while preserving relevant semantics.
+      <b>(b) Object-detection guidance (register tokens):</b> a frozen teacher encodes detected objects, routes,
+      and future trajectories, and a triplet loss pulls together register embeddings of scenes with similar
+      driving conditions while pushing distinct conditions apart.
+      All teachers, heads, and losses are discarded at inference.
+    </figcaption>
+  </figure>
+
+  <div class="cards">
+    <div class="card">
+      <h3>Semantic-segmentation guidance</h3>
+      <p>
+        A gated autoencoder expands each image patch token into a higher-dimensional latent dictionary and learns a
+        gate, supervised by an offline segmentation teacher, that subtracts background components such as sky,
+        vegetation, and buildings in place while preserving driving-relevant semantics, without dropping tokens.
+      </p>
+    </div>
+    <div class="card">
+      <h3>Object-detection guidance</h3>
+      <p>
+        A contrastive objective pulls together scene-level register tokens of driving scenes that share similar
+        driving conditions, as measured in the latent space of a frozen teacher encoding detected 3D objects along
+        the ego's path, navigation routes, and future waypoints.
+      </p>
+    </div>
+  </div>
+  <p class="center muted">
+    Only the gated autoencoder remains at inference: on DrivoR it adds about 3% to the inference FLOPs and latency.
+  </p>
+</section>
+
+<section id="results">
+  <h2>Results on NAVSIM-v2</h2>
+  <p>
+    We add our two guidance components to six end-to-end driving models (two ViT and four ResNet-34) and evaluate
+    them on the challenging <code>navhard-two-stage</code> split of NAVSIM-v2, each against its own baseline trained
+    with the same recipe.
+    Semantic-segmentation guidance improves EPDMS on all six base models. Object-detection guidance on scene register
+    tokens raises EPDMS from 46.3 to 47.7 on DrivoR and from 32.2 to 33.5 on Drive-JEPA.
+  </p>
+
+  <div class="table-wrap">
+    <table class="scores">
+      <caption>
+        Navhard two-stage EPDMS&nbsp;&uarr; at the last epoch, mean (standard deviation) over five seeds
+        (<sup>&dagger;</sup>three seeds). Best per base model in bold.
+      </caption>
+      <thead>
+        <tr><th>Base model</th><th>Backbone</th><th>Baseline</th><th>+ Seg.</th><th>+ Det.</th><th>+ Seg. + Det.</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>DrivoR</td><td>ViT</td><td>46.3 <span class="sd">(1.0)</span></td><td>46.7 <span class="sd">(1.4)</span></td><td class="best">47.7<sup>&dagger;</sup> <span class="sd">(0.2)</span></td><td>47.3 <span class="sd">(2.3)</span></td></tr>
+        <tr><td>Drive-JEPA</td><td>ViT</td><td>32.2<sup>&dagger;</sup> <span class="sd">(0.4)</span></td><td>32.5<sup>&dagger;</sup> <span class="sd">(1.7)</span></td><td class="best">33.5<sup>&dagger;</sup> <span class="sd">(1.7)</span></td><td>32.7<sup>&dagger;</sup> <span class="sd">(1.0)</span></td></tr>
+        <tr class="group"><td>LTF</td><td>ResNet-34</td><td>25.6 <span class="sd">(0.9)</span></td><td>26.0 <span class="sd">(1.1)</span></td><td>24.6 <span class="sd">(0.5)</span></td><td class="best">26.0 <span class="sd">(0.9)</span></td></tr>
+        <tr><td>MeanFuser</td><td>ResNet-34</td><td>32.5 <span class="sd">(1.0)</span></td><td class="best">33.0 <span class="sd">(1.0)</span></td><td>31.8 <span class="sd">(1.0)</span></td><td>32.8 <span class="sd">(0.5)</span></td></tr>
+        <tr><td>DiffusionDrive</td><td>ResNet-34</td><td>28.1 <span class="sd">(1.1)</span></td><td class="best">29.2 <span class="sd">(1.7)</span></td><td>27.2 <span class="sd">(1.3)</span></td><td>28.2 <span class="sd">(1.0)</span></td></tr>
+        <tr><td>PRIX</td><td>ResNet-34</td><td>30.6 <span class="sd">(2.1)</span></td><td class="best">31.0 <span class="sd">(1.2)</span></td><td>30.5 <span class="sd">(1.4)</span></td><td>30.7 <span class="sd">(1.8)</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure class="wide">
+    <img src="static/images/navhard_gains.png" alt="Per-metric change from each base model's baseline for Det., Seg., and Seg. + Det.">
+    <figcaption>
+      Effect of each guidance component. Each bar shows the difference from the base model's performance on the
+      Stage&nbsp;1 and Stage&nbsp;2 multiplier metrics (product of NC, DAC, DDC, and TLC), the weighted metrics
+      (weighted average of EP, TTC, LK, HC, and EC), and EPDMS. Higher is better for all metrics.
+    </figcaption>
+  </figure>
+
+  <p>
+    On NAVSIM-v1 <code>navtest</code>, which consists mostly of nominal scenes, every variant stays within 0.3 PDMS of
+    its baseline on all base models, so both guidance components largely preserve nominal driving performance.
+  </p>
+</section>
+
+<section id="scenes">
+  <h2>Navhard scenes</h2>
+  <p>
+    Perturbed-start scenes on DrivoR, LTF, and DiffusionDrive where the baseline collides in at least four of five
+    seeds and our model drives safely in at least four. Each example shows the front-camera rendering and the BEV
+    rollout of the <span class="ref">baseline (red)</span> and <span class="ours">our method (green)</span>; one seed
+    is shown with its per-scene EPDMS below.
+  </p>
+  <div class="bev">
+    <div class="bev-row">
+      <div class="bev-name">DrivoR <small>(Seg. + Det.)</small></div>
+      <figure>
+        <div class="pair"><img src="static/images/bev/s0_cam.jpg" alt="DrivoR scene 1, camera" loading="lazy"><img src="static/images/bev/s0_bev.png" alt="DrivoR scene 1, BEV rollout" loading="lazy"></div>
+        <figcaption><span class="ref">Baseline: EPDMS 0 (collision)</span><span class="ours">+ Ours: EPDMS 100</span></figcaption>
+      </figure>
+      <figure>
+        <div class="pair"><img src="static/images/bev/s1_cam.jpg" alt="DrivoR scene 2, camera" loading="lazy"><img src="static/images/bev/s1_bev.png" alt="DrivoR scene 2, BEV rollout" loading="lazy"></div>
+        <figcaption><span class="ref">Baseline: EPDMS 0 (collision)</span><span class="ours">+ Ours: EPDMS 86</span></figcaption>
+      </figure>
+    </div>
+    <div class="bev-row">
+      <div class="bev-name">LTF <small>(Seg.)</small></div>
+      <figure>
+        <div class="pair"><img src="static/images/bev/ltf0_cam.jpg" alt="LTF scene 1, camera" loading="lazy"><img src="static/images/bev/ltf0_bev.png" alt="LTF scene 1, BEV rollout" loading="lazy"></div>
+        <figcaption><span class="ref">Baseline: EPDMS 0 (collision)</span><span class="ours">+ Ours: EPDMS 96</span></figcaption>
+      </figure>
+      <figure>
+        <div class="pair"><img src="static/images/bev/ltf1_cam.jpg" alt="LTF scene 2, camera" loading="lazy"><img src="static/images/bev/ltf1_bev.png" alt="LTF scene 2, BEV rollout" loading="lazy"></div>
+        <figcaption><span class="ref">Baseline: EPDMS 0 (collision)</span><span class="ours">+ Ours: EPDMS 100</span></figcaption>
+      </figure>
+    </div>
+    <div class="bev-row">
+      <div class="bev-name">DiffusionDrive <small>(Seg.)</small></div>
+      <figure>
+        <div class="pair"><img src="static/images/bev/dd0_cam.jpg" alt="DiffusionDrive scene 1, camera" loading="lazy"><img src="static/images/bev/dd0_bev.png" alt="DiffusionDrive scene 1, BEV rollout" loading="lazy"></div>
+        <figcaption><span class="ref">Baseline: EPDMS 0 (collision)</span><span class="ours">+ Ours: EPDMS 100</span></figcaption>
+      </figure>
+      <figure>
+        <div class="pair"><img src="static/images/bev/dd1_cam.jpg" alt="DiffusionDrive scene 2, camera" loading="lazy"><img src="static/images/bev/dd1_bev.png" alt="DiffusionDrive scene 2, BEV rollout" loading="lazy"></div>
+        <figcaption><span class="ref">Baseline: EPDMS 0 (collision)</span><span class="ours">+ Ours: EPDMS 100</span></figcaption>
+      </figure>
+    </div>
+  </div>
+  <p class="muted small">
+    The black rectangle marks the ego's current pose; colored rectangles along each trajectory show its predicted
+    footprint at 1&nbsp;s intervals. Other agents are shown by their current positions (blue), trajectories (gray),
+    and 4&nbsp;s positions (dashed), with the agent struck by the baseline highlighted in dark gray at contact.
+  </p>
+</section>
+
+<section id="retrieval">
+  <h2>Driving-condition retrieval</h2>
+  <p>
+    Do scenes with similar register-token features share similar driving conditions? On 3,000 unseen
+    <code>navtest</code> scenes, DrivoR's register tokens often retrieve visually similar scenes with different
+    driving conditions, while with our method they retrieve scenes with more closely matching conditions and
+    future trajectories.
+  </p>
+  <div class="table-wrap retrieval-wrap">
+    <div class="rt">
+      <div class="rt-head">Query</div>
+      <div class="rt-head base" style="grid-column: span 3">DrivoR (baseline)</div>
+      <div class="rt-head ours sep" style="grid-column: span 3">DrivoR + Ours (Seg. + Det.)</div>
+
+      <figure class="rt-cell query"><img src="static/images/retrieval/q0_cam.jpg" alt="Query 1, camera" loading="lazy"><img src="static/images/retrieval/q0_target.png" alt="Query 1, BEV traffic map" loading="lazy"><figcaption>query</figcaption></figure>
+      <figure class="rt-cell base"><img src="static/images/retrieval/q0_base0_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q0_base0_target.png" alt="" loading="lazy"><figcaption>0.44 / 19.6 m</figcaption></figure>
+      <figure class="rt-cell base"><img src="static/images/retrieval/q0_base1_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q0_base1_target.png" alt="" loading="lazy"><figcaption>0.38 / 15.7 m</figcaption></figure>
+      <figure class="rt-cell base"><img src="static/images/retrieval/q0_base2_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q0_base2_target.png" alt="" loading="lazy"><figcaption>0.31 / 20.6 m</figcaption></figure>
+      <figure class="rt-cell ours sep"><img src="static/images/retrieval/q0_det0_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q0_det0_target.png" alt="" loading="lazy"><figcaption>0.97 / 1.5 m</figcaption></figure>
+      <figure class="rt-cell ours"><img src="static/images/retrieval/q0_det1_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q0_det1_target.png" alt="" loading="lazy"><figcaption>0.90 / 2.0 m</figcaption></figure>
+      <figure class="rt-cell ours"><img src="static/images/retrieval/q0_det2_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q0_det2_target.png" alt="" loading="lazy"><figcaption>0.92 / 2.6 m</figcaption></figure>
+
+      <figure class="rt-cell query"><img src="static/images/retrieval/q1_cam.jpg" alt="Query 2, camera" loading="lazy"><img src="static/images/retrieval/q1_target.png" alt="Query 2, BEV traffic map" loading="lazy"><figcaption>query</figcaption></figure>
+      <figure class="rt-cell base"><img src="static/images/retrieval/q1_base0_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q1_base0_target.png" alt="" loading="lazy"><figcaption>0.39 / 16.1 m</figcaption></figure>
+      <figure class="rt-cell base"><img src="static/images/retrieval/q1_base1_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q1_base1_target.png" alt="" loading="lazy"><figcaption>0.34 / 14.7 m</figcaption></figure>
+      <figure class="rt-cell base"><img src="static/images/retrieval/q1_base2_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q1_base2_target.png" alt="" loading="lazy"><figcaption>0.54 / 11.0 m</figcaption></figure>
+      <figure class="rt-cell ours sep"><img src="static/images/retrieval/q1_det0_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q1_det0_target.png" alt="" loading="lazy"><figcaption>0.92 / 3.1 m</figcaption></figure>
+      <figure class="rt-cell ours"><img src="static/images/retrieval/q1_det1_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q1_det1_target.png" alt="" loading="lazy"><figcaption>0.98 / 1.8 m</figcaption></figure>
+      <figure class="rt-cell ours"><img src="static/images/retrieval/q1_det2_cam.jpg" alt="" loading="lazy"><img src="static/images/retrieval/q1_det2_target.png" alt="" loading="lazy"><figcaption>0.89 / 6.7 m</figcaption></figure>
+    </div>
+  </div>
+  <p class="muted small">
+    For each query, the three nearest neighbors retrieved with DrivoR's register tokens before (gray) and after
+    applying our method (green). Each scene is shown by its front-camera image and BEV traffic map (detected
+    objects, navigation route, and the scene's future trajectory in solid black, with the query's future trajectory
+    in dashed red). Numbers: teacher cosine similarity&nbsp;&uarr; / mean 4&nbsp;s waypoint distance&nbsp;&darr;.
+  </p>
+
+  <div class="table-wrap">
+    <table class="scores compact">
+      <caption>
+        Over all 3,000 scenes (five nearest neighbors, excluding scenes from the query's drive). Rank corr.: Spearman
+        correlation between feature-based and teacher-based scene-pair similarities.
+      </caption>
+      <thead><tr><th>Features</th><th>Rank corr.&nbsp;&uarr;</th><th>Teacher sim.&nbsp;&uarr;</th><th>Trajectory distance&nbsp;&darr;</th></tr></thead>
+      <tbody>
+        <tr class="muted"><td>Random scenes</td><td>&ndash;</td><td>0.534</td><td>8.31 m</td></tr>
+        <tr><td>DrivoR</td><td>0.351</td><td>0.787</td><td>4.05 m</td></tr>
+        <tr><td>DrivoR + Ours</td><td class="best">0.649</td><td class="best">0.812</td><td class="best">3.44 m</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="bibtex">
+  <h2>BibTeX</h2>
+  <div class="bibtex">
+    <button type="button" class="copy" onclick="copyBibtex(this)">Copy</button>
+<pre id="bibtex-text">@article{zhang2026perception,
+  title   = {Perception Modules Meet End-to-End Driving},
+  author  = {Zhang, Fuyang and Parkhimchyk, Artur and Esmaeilzadeh, Mehdi and
+             Sheung, Eddie and Wang, Zhengqing and Furukawa, Yasutaka},
+  journal = {arXiv preprint arXiv:XXXX.XXXXX},
+  year    = {2026}
+}</pre>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p>Simon Fraser University &middot; Wayve</p>
+</footer>
+
+<script>
+  function copyBibtex(button) {
+    navigator.clipboard.writeText(document.getElementById("bibtex-text").textContent).then(() => {
+      button.textContent = "Copied";
+      setTimeout(() => { button.textContent = "Copy"; }, 1500);
+    });
+  }
+</script>
+</body>
+</html>
